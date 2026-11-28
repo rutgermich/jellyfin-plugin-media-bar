@@ -30,7 +30,8 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Playwright (tests) does not support newer Ubuntu images yet
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: tizen
