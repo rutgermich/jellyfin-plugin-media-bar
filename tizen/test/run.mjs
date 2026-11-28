@@ -88,6 +88,11 @@ ${'<div class="verticalSection"></div>'.repeat(4)}
 
 let flakySeen = false;
 
+// A page with a signed-in user, for tv-tuning.js.
+const TUNING_PAGE = `<!doctype html><html><head><meta charset="utf-8">
+<script>window.ApiClient = { getCurrentUserId: function () { return 'userA'; } };</script>
+<script src="tv-tuning.js"></script></head><body><div id="probe">probe</div></body></html>`;
+
 // jellyfin-web's header as libraryMenu builds it, with the user button hidden
 // until someone is signed in.
 const HEADER_PAGE = `<!doctype html><html lang="nl" class="layout-tv"><head><meta charset="utf-8">
@@ -165,6 +170,8 @@ function startServer(variants) {
         }
         if (url.pathname === '/login/') return send('text/html', LOGIN_PAGE);
         if (url.pathname === '/header/') return send('text/html', HEADER_PAGE);
+        if (url.pathname === '/tuning/') return send('text/html', TUNING_PAGE);
+        if (url.pathname === '/tuning/tv-tuning.js') return send('text/javascript', assets.tuning);
         if (url.pathname === '/header/switch-user.js') return send('text/javascript', assets.switchUser);
         if (url.pathname === '/login/quick-login.js') return send('text/javascript', assets.quickLogin);
         for (const [name, variant] of Object.entries(variants)) {
@@ -233,7 +240,9 @@ async function capture(browser, url, errors) {
     await tab.goto(`${url}#/home.html`);
     await tab.waitForSelector('#slides-container .slide.active .button-container', { timeout: 20000 });
     await tab.waitForTimeout(2500);
-    // open the settings panel so its layout is compared too
+    // open the settings panel so its layout is compared too; a browser that
+    // reports a mouse (hover: hover) shows the controls on hover only
+    await tab.hover('#slides-container .slide.active');
     await tab.click('.ss-settings-toggle');
     await tab.waitForSelector('.ss-settings.is-open');
     await tab.waitForTimeout(700);
@@ -306,7 +315,8 @@ const server = await startServer({
 });
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const browser = await chromium.launch();
+// CHROMIUM_PATH runs the tests with another Chromium than Playwright's own.
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const errors = [];
 let failures = unexpected.length;
 
@@ -609,6 +619,46 @@ for (const layout of ['plate', 'marquee', 'classic']) {
     console.log(`resize stand-in and hold: ${ok ? 'dots placed, bar holds while scrolled away and resumes' : JSON.stringify({ layout, held, after, resumed })}`);
     if (!ok) failures += 1;
     await context.close();
+}
+
+// TV defaults: smooth scrolling and blurred placeholders off unless chosen
+// already, and the theme's Google Fonts import taken out while its own rules
+// still apply.
+{
+    const context = await browser.newContext({ viewport: { width: TV.width, height: TV.height } });
+    const tab = await context.newPage();
+    await tab.goto(`${base}/tuning/`);
+    await tab.waitForTimeout(1500);
+    await tab.evaluate(() => {
+        const style = document.createElement('style');
+        style.id = 'theme';
+        style.textContent = "@import url(https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap);#probe{color:rgb(255, 0, 0)}";
+        document.body.appendChild(style);
+    });
+    await tab.waitForTimeout(400);
+    const fresh = await tab.evaluate(() => ({
+        smooth: localStorage.getItem('enableSmoothScroll'),
+        blurhash: localStorage.getItem('userA-blurhash'),
+        imported: document.getElementById('theme').textContent.indexOf('@import') !== -1,
+        color: getComputedStyle(document.getElementById('probe')).color
+    }));
+    await context.close();
+
+    const chosen = await browser.newContext();
+    const again = await chosen.newPage();
+    await again.addInitScript(() => {
+        localStorage.setItem('enableSmoothScroll', 'true');
+        localStorage.setItem('userA-blurhash', 'true');
+    });
+    await again.goto(`${base}/tuning/`);
+    await again.waitForTimeout(1500);
+    const kept = await again.evaluate(() => [localStorage.getItem('enableSmoothScroll'), localStorage.getItem('userA-blurhash')]);
+    await chosen.close();
+
+    const ok = fresh.smooth === 'false' && fresh.blurhash === 'false' && !fresh.imported && fresh.color === 'rgb(255, 0, 0)' &&
+        kept.join() === 'true,true' && ['inter.css', 'LICENSE'].every(name => assets.fonts[name]);
+    console.log(`tv tuning: ${ok ? 'smooth scroll and blurhash off by default, choices kept, font import removed' : JSON.stringify({ fresh, kept })}`);
+    if (!ok) failures += 1;
 }
 
 // The second start must show the stored titles without waiting for the

@@ -49,6 +49,9 @@ export async function buildAssets() {
     acorn.parse(quickLogin, { ecmaVersion: 5, sourceType: 'script' });
     const switchUser = fs.readFileSync(path.join(here, 'switch-user.js'), 'utf8');
     acorn.parse(switchUser, { ecmaVersion: 5, sourceType: 'script' });
+    const tuning = fs.readFileSync(path.join(here, 'tv-tuning.js'), 'utf8');
+    acorn.parse(tuning, { ecmaVersion: 5, sourceType: 'script' });
+    const fonts = interFont();
 
     const bundle = await esbuild.build({
         entryPoints: [path.join(here, 'polyfills.src.js')],
@@ -60,7 +63,30 @@ export async function buildAssets() {
     const polyfills = bundle.outputFiles[0].text;
     acorn.parse(polyfills, { ecmaVersion: JS_SYNTAX_LIMIT, sourceType: 'script' });
 
-    return { script: code, css, tvCss, config, quickLogin, switchUser, polyfills, report };
+    return { script: code, css, tvCss, config, quickLogin, switchUser, tuning, fonts, polyfills, report };
+}
+
+// Inter, the font that NeutralFin-based themes load from Google Fonts, from
+// the @fontsource-variable/inter package: the latin and latin-ext subsets with
+// the optical-size axis, as the theme asks for. tv-tuning.js removes the
+// theme's import so these are used instead.
+function interFont() {
+    const dir = path.join(here, 'node_modules', '@fontsource-variable', 'inter');
+    const files = {};
+    const faces = [];
+    for (const sheet of ['opsz.css', 'opsz-italic.css']) {
+        const css = fs.readFileSync(path.join(dir, sheet), 'utf8');
+        for (const [, name, body] of css.matchAll(/\/\* (inter-latin(?:-ext)?-opsz-(?:normal|italic)) \*\/\s*@font-face \{([^}]*)\}/g)) {
+            files[`${name}.woff2`] = fs.readFileSync(path.join(dir, 'files', `${name}.woff2`));
+            faces.push('@font-face {' + body
+                .replace(/font-family: [^;]+;/, "font-family: 'Inter';")
+                .replace(/src: [^;]+;/, `src: url(${name}.woff2) format('woff2');`) + '}');
+        }
+    }
+    if (faces.length !== 4) throw new Error(`Expected 4 Inter font faces, found ${faces.length}.`);
+    files['inter.css'] = Buffer.from(`/* Inter, SIL Open Font License 1.1 (see LICENSE) */\n${faces.join('\n')}\n`);
+    files.LICENSE = fs.readFileSync(path.join(dir, 'LICENSE'));
+    return files;
 }
 
 export function injectIntoIndex(html, { debug = false } = {}) {
@@ -69,7 +95,9 @@ export function injectIntoIndex(html, { debug = false } = {}) {
 
     const tags = MARKER +
         (debug ? '<script src="mediabar/debug.js"></script>' : '') +
+        '<link rel="stylesheet" href="mediabar/fonts/inter.css">' +
         '<link rel="stylesheet" href="mediabar/slideshowpure.css">' +
+        '<script src="mediabar/tv-tuning.js"></script>' +
         '<script defer src="mediabar/polyfills.js"></script>' +
         '<script defer src="mediabar/slideshowpure.js"></script>' +
         '<script defer src="mediabar/tizen-config.js"></script>' +
@@ -107,6 +135,8 @@ async function main() {
     zip.addFile(`${ASSET_DIR}/tizen-config.js`, Buffer.from(assets.config));
     zip.addFile(`${ASSET_DIR}/quick-login.js`, Buffer.from(assets.quickLogin));
     zip.addFile(`${ASSET_DIR}/switch-user.js`, Buffer.from(assets.switchUser));
+    zip.addFile(`${ASSET_DIR}/tv-tuning.js`, Buffer.from(assets.tuning));
+    for (const [name, data] of Object.entries(assets.fonts)) zip.addFile(`${ASSET_DIR}/fonts/${name}`, data);
 
     // The original signatures no longer match the contents: sign again, with
     // the same public test certificates (see sign.mjs).

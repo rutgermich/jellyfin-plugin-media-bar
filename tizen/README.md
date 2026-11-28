@@ -76,6 +76,14 @@ Samsung certificate for that TV; tools such as Apps2Samsung take care of that.
 - **Holds still when scrolled away.** Once you scroll down to the rows, the
   bar stops its progress line and stays on the same title until it is back
   in view, so the TV has more room for scrolling.
+- **Snappier navigation by default.** On a fresh install the app's *smooth
+  scrolling* (Settings > Controls) and *blurred placeholders* (Settings >
+  Display) are off: both are drawn in script and made moving between tiles
+  stutter on a TV. Turn them back on there if you prefer; the app keeps your
+  choice.
+- **Theme font from the package.** A theme that loads Inter from Google Fonts
+  gets it from the package instead, without a trip over the internet at
+  every start.
 - **Server themes still apply.** Custom CSS set under Dashboard > Branding
   loads in the TV app as well. The build keeps the bar's position and buttons
   intact under a theme (tested with NeutralFin); colours from the theme, such
@@ -124,6 +132,9 @@ bar's assets are lowered before they go into `www/mediabar/`:
   the sign-in page (see above), through the page's own sign-in form.
 - `switch-user.js` adds the switch-user button to the header; it uses
   jellyfin-web's own sign-out.
+- `tv-tuning.js` sets those two defaults and takes a Google Fonts import of
+  Inter out of the server's custom CSS; `fonts/` holds Inter (latin and
+  latin-ext, SIL Open Font License) from `@fontsource-variable/inter`.
 - The bar's requests go through `mediaBarFetch` (in `polyfills.src.js`), which
   adds a 45 second timeout and keeps the answers that decide which titles are
   shown in `localStorage`. A start uses the stored answer at once and asks the
@@ -140,7 +151,9 @@ panel open, and fails when any element ends up somewhere else. It checks the
 lowered CSS against Chromium 63 support data, and covers late sign-in,
 requests that are never answered, a server theme, the slideshow moving on with
 focus following, OK on the buttons, signing in without a password, the switch-user button,
-a change of user, focus when the home screen opens and the stored titles.
+a change of user, focus when the home screen opens, the TV defaults and the
+stored titles. Set `CHROMIUM_PATH` to run them with another Chromium than
+Playwright's own.
 
 It does not run Chromium 63 itself, so it cannot replace a test on a TV.
 
