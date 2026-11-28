@@ -1,12 +1,13 @@
 name: Build Tizen package
 
-# Builds the Jellyfin TV app with the media bar inside it (see tizen/README.md)
-# from the `tizen-build` branch and publishes both packages as a GitHub
-# release named "Tizen build <n>".
+# Builds the Jellyfin TV app with the media bar inside it (see tizen/README.md).
+# From the `tizen-build` branch it publishes both packages as a GitHub release
+# named "Tizen build <n>"; from a `test/...` branch it only keeps them as a
+# workflow artifact, for trying out on a TV without releasing.
 
 on:
   push:
-    branches: [tizen-build]
+    branches: [tizen-build, 'test/**']
     paths:
       - tizen/**
       - slideshowpure.js
@@ -19,14 +20,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-tizen
+  group: build-tizen-${{ github.ref }}
   cancel-in-progress: false
 
 env:
   BASE_REPO: jeppevinkel/jellyfin-tizen-builds
   BASE_NAME: Jellyfin-12.z-OblongIcon
-  # Builds 1-7 were made by hand; the numbering carries on from there.
-  BUILD_OFFSET: 6
 
 jobs:
   build:
@@ -64,11 +63,24 @@ jobs:
           node build.mjs --debug "$BASE_NAME.wgt"
           node test/signature.mjs "$BASE_NAME.wgt" "$BASE_NAME-mediabar.wgt" "$BASE_NAME-mediabar-debug.wgt"
 
+      - name: Keep the test build
+        if: github.ref != 'refs/heads/tizen-build'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tizen-test-${{ github.run_number }}
+          path: tizen/${{ env.BASE_NAME }}-mediabar*.wgt
+          retention-days: 14
+
       - name: Publish
+        if: github.ref == 'refs/heads/tizen-build'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          build=$((GITHUB_RUN_NUMBER + BUILD_OFFSET))
+          # one more than the newest "tizen-<n>" release, so failed runs and
+          # test branches leave no gaps (builds 1-7 were made by hand)
+          last=$(gh release list --limit 200 --json tagName \
+            --jq '[.[].tagName | select(test("^tizen-[0-9]+$")) | ltrimstr("tizen-") | tonumber] | max // 0')
+          build=$((last + 1))
           {
             cat RELEASE_NOTES.md
             echo

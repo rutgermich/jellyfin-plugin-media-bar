@@ -172,6 +172,7 @@ function startServer(variants) {
         if (url.pathname === '/header/') return send('text/html', HEADER_PAGE);
         if (url.pathname === '/tuning/') return send('text/html', TUNING_PAGE);
         if (url.pathname === '/tuning/tv-tuning.js') return send('text/javascript', assets.tuning);
+        if (url.pathname === '/tuning/mediabar/fonts/material-symbols-rounded.woff2') return send('font/woff2', assets.fonts['material-symbols-rounded.woff2']);
         if (url.pathname === '/header/switch-user.js') return send('text/javascript', assets.switchUser);
         if (url.pathname === '/login/quick-login.js') return send('text/javascript', assets.quickLogin);
         for (const [name, variant] of Object.entries(variants)) {
@@ -588,6 +589,24 @@ for (const layout of ['plate', 'marquee', 'classic']) {
     await context.close();
 }
 
+// The bar asks for images sized for the TV's screen, not the originals.
+{
+    const context = await browser.newContext({ viewport: { width: TV.width, height: TV.height } });
+    const tab = await context.newPage();
+    const imageUrls = [];
+    tab.on('request', request => { if (/\/Images\//.test(request.url())) imageUrls.push(request.url()); });
+    await tab.goto(`${base}/tv/?ss_layout=marquee#/home.html`);
+    await tab.waitForSelector('#slides-container .slide.active .button-container', { timeout: 20000 });
+    await tab.waitForTimeout(500);
+    const of = type => imageUrls.filter(url => new RegExp(`/Images/${type}\\b`).test(url));
+    const sized = (type, param) => of(type).length > 0 && of(type).every(url => url.includes(param));
+    const ok = sized('Backdrop', 'maxWidth=1920') && sized('Logo', 'maxHeight=400') && sized('Primary', 'maxHeight=900') &&
+        imageUrls.every(url => (url.match(/max(Width|Height)=/g) || []).length <= 2);
+    console.log(`image sizes: ${ok ? 'backdrops, logos and posters requested at TV size' : JSON.stringify(imageUrls.slice(0, 6))}`);
+    if (!ok) failures += 1;
+    await context.close();
+}
+
 // With the TV's own ResizeObserver stand-in (Chromium 63 has none), the dots
 // still end up under the text, and scrolled away the bar holds its timer.
 {
@@ -623,25 +642,44 @@ for (const layout of ['plate', 'marquee', 'classic']) {
 
 // TV defaults: smooth scrolling and blurred placeholders off unless chosen
 // already, and the theme's Google Fonts import taken out while its own rules
-// still apply.
+// still apply. The theme's icon font from fonts.gstatic.com is swapped for the
+// packaged one before the browser asks for it, and the packaged one loads.
 {
     const context = await browser.newContext({ viewport: { width: TV.width, height: TV.height } });
+    const google = [];
+    await context.route(/fonts\.(gstatic|googleapis)\.com/, route => { google.push(route.request().url()); return route.abort(); });
     const tab = await context.newPage();
     await tab.goto(`${base}/tuning/`);
     await tab.waitForTimeout(1500);
-    await tab.evaluate(() => {
+    // the way jellyfin-web adds it: a <style> inside a part of its page tree
+    const swappedAtOnce = await tab.evaluate(async () => {
+        const wrapper = document.createElement('div');
         const style = document.createElement('style');
         style.id = 'theme';
-        style.textContent = "@import url(https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap);#probe{color:rgb(255, 0, 0)}";
-        document.body.appendChild(style);
+        style.textContent = "@import url(https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap);#probe{color:rgb(255, 0, 0)}" +
+            "@font-face{font-family:'Material Icons Round';font-style:normal;font-weight:100 700;font-display:swap;src:url(https://fonts.gstatic.com/s/materialsymbolsrounded/v267/sykg-zNym6YjUruM-QrEh7-nyTnjDwKNJ_190Fjzag.woff2) format('woff2')}" +
+            ".material-icons{font-family:'Material Icons Round'}";
+        wrapper.appendChild(style);
+        const icon = document.createElement('span');
+        icon.className = 'material-icons';
+        icon.textContent = 'home';
+        wrapper.appendChild(icon);
+        document.body.appendChild(wrapper);
+        await Promise.resolve();
+        return style.textContent.indexOf('fonts.gstatic.com') === -1;
     });
     await tab.waitForTimeout(400);
-    const fresh = await tab.evaluate(() => ({
-        smooth: localStorage.getItem('enableSmoothScroll'),
-        blurhash: localStorage.getItem('userA-blurhash'),
-        imported: document.getElementById('theme').textContent.indexOf('@import') !== -1,
-        color: getComputedStyle(document.getElementById('probe')).color
-    }));
+    const fresh = await tab.evaluate(async () => {
+        const loaded = await document.fonts.load("24px 'Material Icons Round'", 'home').then(faces => faces.length, () => 0);
+        return {
+            smooth: localStorage.getItem('enableSmoothScroll'),
+            blurhash: localStorage.getItem('userA-blurhash'),
+            imported: document.getElementById('theme').textContent.indexOf('@import') !== -1,
+            color: getComputedStyle(document.getElementById('probe')).color,
+            iconFont: /mediabar\/fonts\/material-symbols-rounded\.woff2/.test(document.getElementById('theme').textContent),
+            iconFontLoaded: loaded > 0
+        };
+    });
     await context.close();
 
     const chosen = await browser.newContext();
@@ -655,9 +693,10 @@ for (const layout of ['plate', 'marquee', 'classic']) {
     const kept = await again.evaluate(() => [localStorage.getItem('enableSmoothScroll'), localStorage.getItem('userA-blurhash')]);
     await chosen.close();
 
-    const ok = fresh.smooth === 'false' && fresh.blurhash === 'false' && !fresh.imported && fresh.color === 'rgb(255, 0, 0)' &&
-        kept.join() === 'true,true' && ['inter.css', 'LICENSE'].every(name => assets.fonts[name]);
-    console.log(`tv tuning: ${ok ? 'smooth scroll and blurhash off by default, choices kept, font import removed' : JSON.stringify({ fresh, kept })}`);
+    const iconsOk = swappedAtOnce && fresh.iconFont && fresh.iconFontLoaded && !google.some(url => /gstatic/.test(url));
+    const ok = fresh.smooth === 'false' && fresh.blurhash === 'false' && !fresh.imported && fresh.color === 'rgb(255, 0, 0)' && iconsOk &&
+        kept.join() === 'true,true' && ['inter.css', 'LICENSE', 'material-symbols-rounded.woff2', 'LICENSE-material-symbols'].every(name => assets.fonts[name]);
+    console.log(`tv tuning: ${ok ? 'smooth scroll and blurhash off by default, choices kept, font import removed, icon font packaged' : JSON.stringify({ fresh, kept, swappedAtOnce, google })}`);
     if (!ok) failures += 1;
 }
 

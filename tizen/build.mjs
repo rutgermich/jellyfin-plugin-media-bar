@@ -86,6 +86,21 @@ function interFont() {
     if (faces.length !== 4) throw new Error(`Expected 4 Inter font faces, found ${faces.length}.`);
     files['inter.css'] = Buffer.from(`/* Inter, SIL Open Font License 1.1 (see LICENSE) */\n${faces.join('\n')}\n`);
     files.LICENSE = fs.readFileSync(path.join(dir, 'LICENSE'));
+    Object.assign(files, iconFont());
+    return files;
+}
+
+// Material Symbols Rounded with only the FILL axis (weight 400, optical size
+// 48), for the theme's icons; see fonts/README.md. tv-tuning.js points the
+// theme's @font-face at it instead of the 5 MB font on fonts.gstatic.com.
+function iconFont() {
+    const dir = path.join(here, 'fonts');
+    const files = {};
+    for (const name of ['material-symbols-rounded.woff2', 'LICENSE-material-symbols']) {
+        const file = path.join(dir, name);
+        if (!fs.existsSync(file)) throw new Error(`Missing ${path.relative(here, file)}; see fonts/README.md.`);
+        files[name] = fs.readFileSync(file);
+    }
     return files;
 }
 

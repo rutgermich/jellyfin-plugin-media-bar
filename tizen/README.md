@@ -76,14 +76,24 @@ Samsung certificate for that TV; tools such as Apps2Samsung take care of that.
 - **Holds still when scrolled away.** Once you scroll down to the rows, the
   bar stops its progress line and stays on the same title until it is back
   in view, so the TV has more room for scrolling.
+- **Images sized for the screen.** The bar asks the server for backdrops of
+  at most 1920 pixels wide and logos and posters to match, instead of the
+  originals (often 3840×2160 for newer titles). The TV decodes a quarter of
+  the pixels when the title changes and keeps less in memory; the server
+  scales each image once and caches it.
 - **Snappier navigation by default.** On a fresh install the app's *smooth
   scrolling* (Settings > Controls) and *blurred placeholders* (Settings >
   Display) are off: both are drawn in script and made moving between tiles
   stutter on a TV. Turn them back on there if you prefer; the app keeps your
   choice.
-- **Theme font from the package.** A theme that loads Inter from Google Fonts
+- **Theme fonts from the package.** A theme that loads Inter from Google Fonts
   gets it from the package instead, without a trip over the internet at
-  every start.
+  every start. The same goes for NeutralFin's icon font (Material Symbols
+  Rounded): instead of the 5 MB font with four axes from fonts.gstatic.com,
+  which the TV had to unpack before the sign-in screen showed its icons, the
+  package has a 0.6 MB version with the look the theme uses (see
+  `fonts/README.md`). The only visible difference is a slightly thinner
+  "watched" check on the tiles.
 - **Server themes still apply.** Custom CSS set under Dashboard > Branding
   loads in the TV app as well. The build keeps the bar's position and buttons
   intact under a theme (tested with NeutralFin); colours from the theme, such
@@ -106,7 +116,9 @@ output name.
 Every push to the `tizen-build` branch that touches the bar or this folder runs
 `.github/workflows/tizen.yml`, which tests, builds against the newest
 jellyfin-tizen-builds release and publishes both packages as a new release.
-The text of the release comes from `RELEASE_NOTES.md`.
+The text of the release comes from `RELEASE_NOTES.md`. A push to a branch
+named `test/...` runs the same tests and build but publishes nothing: the
+packages are kept for 14 days as an artifact of the workflow run.
 
 ## What the build changes
 
@@ -125,16 +137,21 @@ bar's assets are lowered before they go into `www/mediabar/`:
   and the text block, the buttons and their focus ring, and the lighter
   effects described above.
 - `tizen-config.js` applies the plugin's server settings and the TV-specific
-  ones (trailers, hover pause and motion effects off), starts the bar once
+  ones (trailers, hover pause and motion effects off), adds `maxWidth` /
+  `maxHeight` to the bar's image addresses, starts the bar once
   someone is signed in, retries when no titles could be loaded and keeps the
   remote's focus on the title that is showing.
 - `quick-login.js` signs in users without a password when they are picked on
   the sign-in page (see above), through the page's own sign-in form.
 - `switch-user.js` adds the switch-user button to the header; it uses
   jellyfin-web's own sign-out.
-- `tv-tuning.js` sets those two defaults and takes a Google Fonts import of
-  Inter out of the server's custom CSS; `fonts/` holds Inter (latin and
-  latin-ext, SIL Open Font License) from `@fontsource-variable/inter`.
+- `tv-tuning.js` sets those two defaults, takes a Google Fonts import of
+  Inter out of the server's custom CSS and points its Material Symbols
+  Rounded `@font-face` at the packaged icon font, as soon as the theme's
+  `<style>` appears (a `MutationObserver`, so before the browser starts on
+  the original). The package's `mediabar/fonts/` holds Inter (latin and
+  latin-ext, SIL Open Font License) from `@fontsource-variable/inter` and the
+  icon font from `tizen/fonts/` (Apache License 2.0).
 - The bar's requests go through `mediaBarFetch` (in `polyfills.src.js`), which
   adds a 45 second timeout and keeps the answers that decide which titles are
   shown in `localStorage`. A start uses the stored answer at once and asks the

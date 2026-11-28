@@ -34,34 +34,66 @@
         setDefault(user + '-blurhash');
     }, 1000);
 
-    // --- The theme's web font, from the package instead of the internet ---
+    // --- The theme's web fonts, from the package instead of the internet --
     //
-    // A theme set under Dashboard > Branding can @import a font from Google
-    // Fonts. That import goes over the internet on every start, the browser
-    // can hold the stylesheet back until it has loaded, and it lays the page
-    // out again when the font arrives. Inter is shipped in the package
-    // (fonts/inter.css), so the import is taken out.
+    // A theme set under Dashboard > Branding can load fonts from Google
+    // Fonts. They go over the internet on every start with an empty cache,
+    // and the page is laid out again when they arrive.
+    //
+    // Inter: the theme @imports it; fonts/inter.css ships it, so the import
+    // is taken out.
     var GOOGLE_INTER = /@import\s+url\(\s*["']?https:\/\/fonts\.googleapis\.com\/css2\?family=Inter[^)]*\)\s*;?/g;
+    // The icons: NeutralFin replaces every icon with Material Symbols Rounded
+    // from fonts.gstatic.com, a 5 MB variable font with four axes, which the
+    // TV unpacks and checks at every start before an icon shows. The theme
+    // uses one weight and size, filled and outlined, so the package ships the
+    // font with only the FILL axis (0.6 MB, fonts/material-symbols-rounded.woff2).
+    var GOOGLE_ICONS = /url\(\s*["']?https:\/\/fonts\.gstatic\.com\/s\/materialsymbolsrounded\/[^)"']+\.woff2["']?\s*\)/g;
+    var PACKAGED_ICONS = 'url(mediabar/fonts/material-symbols-rounded.woff2)';
 
-    function stripFontImports() {
+    function useLocalFonts() {
         var styles = document.getElementsByTagName('style');
         for (var i = 0; i < styles.length; i++) {
             var style = styles[i];
             if (style.getAttribute('data-media-bar-checked') === style.textContent.length + '') continue;
-            var text = style.textContent;
-            if (text.indexOf('fonts.googleapis.com/css2?family=Inter') !== -1) {
-                text = text.replace(GOOGLE_INTER, '');
-                style.textContent = text;
-            }
+            var original = style.textContent;
+            var text = original;
+            if (text.indexOf('fonts.googleapis.com/css2?family=Inter') !== -1) text = text.replace(GOOGLE_INTER, '');
+            if (text.indexOf('fonts.gstatic.com/s/materialsymbolsrounded/') !== -1) text = text.replace(GOOGLE_ICONS, PACKAGED_ICONS);
+            if (text !== original) style.textContent = text;
             style.setAttribute('data-media-bar-checked', text.length + '');
         }
     }
 
-    // Often at first, while the app starts and the theme arrives; then
-    // rarely, for a theme that is loaded again after signing in.
+    // jellyfin-web puts the theme in a <style> of its own page tree. Rewrite
+    // it as soon as it is added or changed: an observer runs before the next
+    // frame, so the browser never starts on the font from the internet.
+    function touchesStyle(record) {
+        var target = record.target;
+        if (target.nodeName === 'STYLE' || (target.parentNode && target.parentNode.nodeName === 'STYLE')) return true;
+        for (var i = 0; i < record.addedNodes.length; i++) {
+            var node = record.addedNodes[i];
+            if (node.nodeType === 1 && (node.nodeName === 'STYLE' || node.getElementsByTagName('style').length)) return true;
+        }
+        return false;
+    }
+
+    if (window.MutationObserver) {
+        new MutationObserver(function (records) {
+            for (var i = 0; i < records.length; i++) {
+                if (touchesStyle(records[i])) {
+                    useLocalFonts();
+                    return;
+                }
+            }
+        }).observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+    }
+
+    // And by looking, in case a change slips past the observer: often at
+    // first, while the app starts and the theme arrives; then rarely.
     var checks = 0;
     (function check() {
-        stripFontImports();
+        useLocalFonts();
         checks += 1;
         setTimeout(check, checks < 300 ? 100 : 2000);
     })();

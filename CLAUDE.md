@@ -14,9 +14,11 @@ no write access to upstream.
 
 A push to `tizen-build` that touches `tizen/` (except `*.md`), `slideshowpure.js`
 or `slideshowpure.css` runs `.github/workflows/tizen.yml`: tests, builds both
-packages, checks their signatures and publishes a release "Tizen build <n>".
-So do test builds on another branch and only push to `tizen-build` what may be
-released.
+packages, checks their signatures and publishes a release "Tizen build <n>"
+(n = newest `tizen-<n>` release + 1). So do test builds on a `test/...`
+branch: the same workflow runs there, but only keeps the packages as a
+14-day artifact of the run (`gh run download <id>`), without a release. Only
+push to `tizen-build` what may be released.
 
 ## The TV build (`tizen/`)
 

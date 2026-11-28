@@ -222,10 +222,38 @@
         setTimeout(function () { window.scrollTo(0, 0); }, 50);
     });
 
+    // The bar asks for its images without a size, so the server sends the
+    // originals: newer titles have 3840x2160 backdrops and 2000x3000 posters.
+    // The TV then decodes four times the pixels it can show, for every slide
+    // it keeps around (up to five). Ask for what fits a 1920x1080 screen; the
+    // server scales once and keeps the result in its image cache.
+    var IMAGE_LIMITS = {
+        Backdrop: 'maxWidth=1920',
+        // the logo box is at most 26vh (about 280px) high
+        Logo: 'maxWidth=1000&maxHeight=400',
+        // hidden by the bar's own styles; a theme may show it
+        Primary: 'maxHeight=900'
+    };
+
+    function limitImageSizes(bar) {
+        var creator = bar.SlideCreator;
+        if (!creator || typeof creator.buildImageUrl !== 'function' || creator.buildImageUrl.mediaBarLimited) return;
+        var original = creator.buildImageUrl;
+        var limited = function (item, imageType) {
+            var url = original.apply(this, arguments);
+            var limit = IMAGE_LIMITS[imageType];
+            if (!url || !limit || /[?&]max(Width|Height)=/.test(url)) return url;
+            return url + (url.indexOf('?') === -1 ? '?' : '&') + limit;
+        };
+        limited.mediaBarLimited = true;
+        creator.buildImageUrl = limited;
+    }
+
     // This file runs right after slideshowpure.js, before the bar has loaded
     // anything; apply the overrides now so they hold from the first slide.
     if (window.slideshowPure && window.slideshowPure.CONFIG) {
         applyTvOverrides(window.slideshowPure.CONFIG);
+        limitImageSizes(window.slideshowPure);
     }
 
     var waiting = setInterval(function () {
@@ -233,6 +261,7 @@
 
         var config = window.slideshowPure.CONFIG;
         applyTvOverrides(config);
+        limitImageSizes(window.slideshowPure);
 
         var apiClient = window.ApiClient;
         if (!apiClient || !apiClient.serverAddress || !apiClient.serverAddress()) return;
