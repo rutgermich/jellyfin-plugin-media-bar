@@ -5,8 +5,9 @@
 with only the `FILL` axis left (filled and outlined icons), at weight 400,
 grade 0 and optical size 48. About 0.6 MB, against 5 MB for the full variable
 font with all four axes that NeutralFin loads from fonts.gstatic.com.
-`tv-tuning.js` points the theme's `@font-face` at this file, and `build.mjs`
-puts it in the package under `www/mediabar/fonts/`.
+`icons.css` declares it under the theme's family name, `tv-tuning.js` takes the
+theme's own `@font-face` out, and `build.mjs` puts both files in the package
+under `www/mediabar/fonts/`.
 
 What the theme asks for and what this file gives:
 

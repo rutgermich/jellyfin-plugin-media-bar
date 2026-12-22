@@ -91,12 +91,12 @@ function interFont() {
 }
 
 // Material Symbols Rounded with only the FILL axis (weight 400, optical size
-// 48), for the theme's icons; see fonts/README.md. tv-tuning.js points the
-// theme's @font-face at it instead of the 5 MB font on fonts.gstatic.com.
+// 48), for the theme's icons; see fonts/README.md. icons.css declares it under
+// the theme's family name; tv-tuning.js takes out the theme's own @font-face.
 function iconFont() {
     const dir = path.join(here, 'fonts');
     const files = {};
-    for (const name of ['material-symbols-rounded.woff2', 'LICENSE-material-symbols']) {
+    for (const name of ['icons.css', 'material-symbols-rounded.woff2', 'LICENSE-material-symbols']) {
         const file = path.join(dir, name);
         if (!fs.existsSync(file)) throw new Error(`Missing ${path.relative(here, file)}; see fonts/README.md.`);
         files[name] = fs.readFileSync(file);
@@ -111,6 +111,7 @@ export function injectIntoIndex(html, { debug = false } = {}) {
     const tags = MARKER +
         (debug ? '<script src="mediabar/debug.js"></script>' : '') +
         '<link rel="stylesheet" href="mediabar/fonts/inter.css">' +
+        '<link rel="stylesheet" href="mediabar/fonts/icons.css">' +
         '<link rel="stylesheet" href="mediabar/slideshowpure.css">' +
         '<script src="mediabar/tv-tuning.js"></script>' +
         '<script defer src="mediabar/polyfills.js"></script>' +

@@ -48,8 +48,24 @@
     // TV unpacks and checks at every start before an icon shows. The theme
     // uses one weight and size, filled and outlined, so the package ships the
     // font with only the FILL axis (0.6 MB, fonts/material-symbols-rounded.woff2).
-    var GOOGLE_ICONS = /url\(\s*["']?https:\/\/fonts\.gstatic\.com\/s\/materialsymbolsrounded\/[^)"']+\.woff2["']?\s*\)/g;
-    var PACKAGED_ICONS = 'url(mediabar/fonts/material-symbols-rounded.woff2)';
+    //
+    // The theme's @font-face goes out as a whole: it says font-display: swap,
+    // so until the font is ready the browser draws the icons' character codes
+    // (private use, U+E000 and up) in a system font, and on a Samsung TV that
+    // shows Chinese characters. fonts/icons.css declares the same family.
+    var GOOGLE_ICONS = /@font-face\s*\{[^{}]*https:\/\/fonts\.gstatic\.com\/s\/materialsymbolsrounded\/[^{}]*\}/g;
+
+    // Load the icon font right away, before the theme asks for it, and keep
+    // icons invisible until it is there (fonts/icons.css): `block` alone gives
+    // up after three seconds, which a starting TV can exceed.
+    (function loadIcons() {
+        var root = document.documentElement;
+        if (!document.fonts || !document.fonts.load) return;
+        root.classList.add('mb-icons-loading');
+        function show() { root.classList.remove('mb-icons-loading'); }
+        document.fonts.load("24px 'Material Icons Round'", '\ue88a').then(show, show);
+        setTimeout(show, 15000);
+    })();
 
     function useLocalFonts() {
         var styles = document.getElementsByTagName('style');
@@ -59,7 +75,7 @@
             var original = style.textContent;
             var text = original;
             if (text.indexOf('fonts.googleapis.com/css2?family=Inter') !== -1) text = text.replace(GOOGLE_INTER, '');
-            if (text.indexOf('fonts.gstatic.com/s/materialsymbolsrounded/') !== -1) text = text.replace(GOOGLE_ICONS, PACKAGED_ICONS);
+            if (text.indexOf('fonts.gstatic.com/s/materialsymbolsrounded/') !== -1) text = text.replace(GOOGLE_ICONS, '');
             if (text !== original) style.textContent = text;
             style.setAttribute('data-media-bar-checked', text.length + '');
         }

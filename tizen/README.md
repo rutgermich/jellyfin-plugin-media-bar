@@ -94,6 +94,9 @@ Samsung certificate for that TV; tools such as Apps2Samsung take care of that.
   package has a 0.6 MB version with the look the theme uses (see
   `fonts/README.md`). The only visible difference is a slightly thinner
   "watched" check on the tiles.
+- **Icons stay blank until their font is there.** The theme lets the browser
+  draw icons in a system font meanwhile, which shows Chinese characters on a
+  Samsung TV. `fonts/icons.css` and `tv-tuning.js` prevent that.
 - **Server themes still apply.** Custom CSS set under Dashboard > Branding
   loads in the TV app as well. The build keeps the bar's position and buttons
   intact under a theme (tested with NeutralFin); colours from the theme, such

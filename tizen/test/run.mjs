@@ -91,7 +91,7 @@ let flakySeen = false;
 // A page with a signed-in user, for tv-tuning.js.
 const TUNING_PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <script>window.ApiClient = { getCurrentUserId: function () { return 'userA'; } };</script>
-<script src="tv-tuning.js"></script></head><body><div id="probe">probe</div></body></html>`;
+<link rel="stylesheet" href="mediabar/fonts/icons.css"><script src="tv-tuning.js"></script></head><body><div id="probe">probe</div></body></html>`;
 
 // jellyfin-web's header as libraryMenu builds it, with the user button hidden
 // until someone is signed in.
@@ -172,6 +172,7 @@ function startServer(variants) {
         if (url.pathname === '/header/') return send('text/html', HEADER_PAGE);
         if (url.pathname === '/tuning/') return send('text/html', TUNING_PAGE);
         if (url.pathname === '/tuning/tv-tuning.js') return send('text/javascript', assets.tuning);
+        if (url.pathname === '/tuning/mediabar/fonts/icons.css') return send('text/css', assets.fonts['icons.css']);
         if (url.pathname === '/tuning/mediabar/fonts/material-symbols-rounded.woff2') return send('font/woff2', assets.fonts['material-symbols-rounded.woff2']);
         if (url.pathname === '/header/switch-user.js') return send('text/javascript', assets.switchUser);
         if (url.pathname === '/login/quick-login.js') return send('text/javascript', assets.quickLogin);
@@ -676,7 +677,7 @@ for (const layout of ['plate', 'marquee', 'classic']) {
             blurhash: localStorage.getItem('userA-blurhash'),
             imported: document.getElementById('theme').textContent.indexOf('@import') !== -1,
             color: getComputedStyle(document.getElementById('probe')).color,
-            iconFont: /mediabar\/fonts\/material-symbols-rounded\.woff2/.test(document.getElementById('theme').textContent),
+            iconFont: document.getElementById('theme').textContent.indexOf('@font-face') === -1,
             iconFontLoaded: loaded > 0
         };
     });
@@ -697,6 +698,53 @@ for (const layout of ['plate', 'marquee', 'classic']) {
     const ok = fresh.smooth === 'false' && fresh.blurhash === 'false' && !fresh.imported && fresh.color === 'rgb(255, 0, 0)' && iconsOk &&
         kept.join() === 'true,true' && ['inter.css', 'LICENSE', 'material-symbols-rounded.woff2', 'LICENSE-material-symbols'].every(name => assets.fonts[name]);
     console.log(`tv tuning: ${ok ? 'smooth scroll and blurhash off by default, choices kept, font import removed, icon font packaged' : JSON.stringify({ fresh, kept, swappedAtOnce, google })}`);
+    if (!ok) failures += 1;
+}
+
+// While the icon font loads, icons must stay blank: drawn in a system font
+// their character codes come out as Chinese characters on a Samsung TV. The
+// theme's own rule (without tv-tuning.js) is the control that does draw them.
+// The X stands in for such a character, as not every machine has a system font
+// with something at U+E88A.
+{
+    const THEME = ".emby-tab-button::before{font-family:'Material Icons Round';content:'X\\e88a';font-size:80px;color:#000}" +
+        "@font-face{font-family:'Material Icons Round';font-weight:100 700;font-display:swap;src:url(https://fonts.gstatic.com/s/materialsymbolsrounded/v267/x.woff2) format('woff2')}";
+    const inked = async tuned => {
+        const context = await browser.newContext({ viewport: { width: 300, height: 200 } });
+        const tab = await context.newPage();
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        await context.route(/\.woff2/, async route => {
+            await held;
+            await route.fulfill({ contentType: 'font/woff2', headers: { 'access-control-allow-origin': '*' }, body: assets.fonts['material-symbols-rounded.woff2'] });
+        });
+        if (!tuned) await context.route(/tv-tuning\.js|icons\.css/, route => route.fulfill({ body: '' }));
+        await tab.goto(`${base}/tuning/`, { waitUntil: 'commit' });
+        await tab.waitForSelector('#probe', { state: 'attached' });
+        await tab.evaluate(theme => {
+            document.body.innerHTML = '<button class="emby-tab-button" style="background:#fff;border:0;outline:0;width:200px;height:120px"></button>';
+            const style = document.createElement('style');
+            style.textContent = theme;
+            document.body.appendChild(style);
+        }, THEME);
+        // Compared on pixels with the same button without an icon. Through CDP,
+        // because Playwright's own screenshot waits for fonts to load.
+        const cdp = await context.newCDPSession(tab);
+        const shot = async () => (await cdp.send('Page.captureScreenshot', { format: 'png' })).data;
+        await tab.waitForTimeout(4000); // past the 3 s that font-display: block waits
+        const during = await shot();
+        release();
+        await tab.waitForTimeout(1000);
+        const after = await shot();
+        await tab.evaluate(() => { document.querySelector('.emby-tab-button').className = 'blank'; });
+        const blank = await shot();
+        await context.close();
+        return { during: during !== blank, after: after !== blank };
+    };
+    const control = await inked(false);
+    const tuned = await inked(true);
+    const ok = control.during && !tuned.during && tuned.after;
+    console.log(`icons while the font loads: ${ok ? 'blank, then drawn (the theme alone draws system characters)' : JSON.stringify({ control, tuned })}`);
     if (!ok) failures += 1;
 }
 
