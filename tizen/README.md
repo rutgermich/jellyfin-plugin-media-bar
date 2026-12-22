@@ -149,8 +149,8 @@ bar's assets are lowered before they go into `www/mediabar/`:
 - `switch-user.js` adds the switch-user button to the header; it uses
   jellyfin-web's own sign-out.
 - `tv-tuning.js` sets those two defaults, takes a Google Fonts import of
-  Inter out of the server's custom CSS and points its Material Symbols
-  Rounded `@font-face` at the packaged icon font, as soon as the theme's
+  Inter out of the server's custom CSS and removes its Material Symbols
+  Rounded `@font-face` in favour of the packaged one (`fonts/icons.css`), as soon as the theme's
   `<style>` appears (a `MutationObserver`, so before the browser starts on
   the original). The package's `mediabar/fonts/` holds Inter (latin and
   latin-ext, SIL Open Font License) from `@fontsource-variable/inter` and the
