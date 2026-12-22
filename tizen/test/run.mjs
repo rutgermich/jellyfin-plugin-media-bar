@@ -195,6 +195,13 @@ function startServer(variants) {
                 flakySeen = true;
                 return undefined;
             }
+            // users with libraries of their own; "slow" answers after 3 seconds
+            const own = /Token="(adult|kid|slow)"/.exec(request.headers.authorization || '');
+            if (own) {
+                const items = ITEMS.map(item => ({ ...item, Id: `${own[1]}-${item.Id}` }));
+                setTimeout(() => send('application/json', JSON.stringify({ Items: items })), own[1] === 'slow' ? 3000 : 0);
+                return undefined;
+            }
             return send('application/json', JSON.stringify({ Items: ITEMS }));
         }
         return send('application/json', '{}', 404);
@@ -800,7 +807,7 @@ for (const layout of ['plate', 'marquee', 'classic']) {
     await tab.goto(`${base}/lowered/#/home.html`);
     await tab.waitForSelector('#slides-container .slide.active .button-container', { timeout: 20000 });
     await tab.waitForTimeout(500);
-    const stored = await tab.evaluate(() => Object.keys(localStorage).filter(name => name.indexOf('mediaBarCache:') === 0).length);
+    const stored = await tab.evaluate(() => Object.keys(localStorage).filter(name => name.indexOf('mediaBarCache2:') === 0).length);
     // from here on the server no longer answers requests for titles
     await tab.evaluate(() => localStorage.setItem('testToken', 'dead'));
     await tab.reload();
@@ -810,6 +817,77 @@ for (const layout of ['plate', 'marquee', 'classic']) {
     const refreshed = await tab.evaluate(() => window.mediaBarRequests.some(request => /^refresh .*Items/.test(request.url)));
     console.log(`stored titles: ${stored} answers kept, second start ${started ? 'shows the bar without the server' : 'waits for the server'}, ${refreshed ? 'refresh requested' : 'no refresh'}`);
     if (stored < 2 || !started || !refreshed) failures += 1;
+    await context.close();
+}
+
+// Titles of one user never show for another: not from the stored answers when
+// the app starts on stored credentials (ApiClient has no user yet), and not
+// when the user changes while the titles are still on their way.
+{
+    const shownIds = tab => tab.evaluate(() => [...document.querySelectorAll('#slides-container .slide')].map(slide => slide.dataset.itemId));
+    const context = await browser.newContext({ viewport: { width: TV.width, height: TV.height } });
+    const tab = await context.newPage();
+    await tab.addInitScript(() => {
+        window.mediaBarRefreshDelayMs = 60000;
+        const user = localStorage.getItem('testUser') || 'adult';
+        window.testUserId = user;
+        window.testToken = user;
+        localStorage.setItem('jellyfin_credentials', JSON.stringify({ Servers: [{ Id: 'server1', UserId: user, AccessToken: user, ManualAddress: location.origin }] }));
+        // ApiClient is there only later, as on the TV
+        let client;
+        let ready = false;
+        Object.defineProperty(window, 'ApiClient', { get: () => (ready ? client : undefined), set: value => { client = value; } });
+        setTimeout(() => { ready = true; }, 2500);
+    });
+    const start = async () => {
+        await tab.waitForSelector('#slides-container .slide.active .button-container', { timeout: 20000 });
+        await tab.waitForTimeout(500);
+        return shownIds(tab);
+    };
+    await tab.goto(`${base}/tv/?ss_layout=marquee#/home.html`);
+    const adult = await start();
+    await tab.evaluate(() => localStorage.setItem('testUser', 'kid'));
+    await tab.reload();
+    const kid = await start();
+    await context.close();
+
+    const second = await browser.newContext({ viewport: { width: TV.width, height: TV.height } });
+    const racing = await second.newPage();
+    await racing.addInitScript(() => { window.testUserId = 'slow'; window.testToken = 'slow'; });
+    await racing.goto(`${base}/tv/?ss_layout=marquee#/home.html`);
+    await racing.waitForTimeout(1500);
+    await racing.evaluate(() => { window.signedOut = true; });
+    await racing.waitForTimeout(1200);
+    await racing.evaluate(() => { window.testUserId = 'kid'; window.testToken = 'kid'; window.signedOut = false; });
+    await racing.waitForSelector('#slides-container .slide.active .button-container', { timeout: 20000 });
+    await racing.waitForTimeout(3000);
+    const raced = await shownIds(racing);
+    await second.close();
+
+    const only = (ids, user) => ids.length > 0 && ids.every(id => id.startsWith(`${user}-`));
+    const ok = only(adult, 'adult') && only(kid, 'kid') && only(raced, 'kid');
+    console.log(`titles per user: ${ok ? 'never those of another user' : JSON.stringify({ adult, kid, raced })}`);
+    if (!ok) failures += 1;
+}
+
+// Space between the buttons above a list, and no scrollbar on the sign-in page.
+{
+    const context = await browser.newContext({ viewport: { width: TV.width, height: TV.height } });
+    const tab = await context.newPage();
+    await tab.goto(`${base}/tv/?ss_layout=marquee#/home.html`);
+    const found = await tab.evaluate(() => {
+        const box = document.createElement('div');
+        box.innerHTML = '<style>.itemsViewSettingsContainer{display:flex}.itemsViewSettingsContainer>.button-flat{margin:0}#loginPage{height:200px;overflow-y:auto}</style>' +
+            '<div class="itemsViewSettingsContainer"><button class="button-flat">A</button><button class="button-flat">B</button></div>' +
+            '<div id="loginPage"><div style="height:900px"></div></div>';
+        document.body.appendChild(box);
+        const [first, next] = [...box.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+        const login = box.querySelector('#loginPage');
+        return { gap: next.left - first.right, scrollbar: getComputedStyle(login, '::-webkit-scrollbar').display };
+    });
+    const ok = found.gap >= 10 && found.scrollbar === 'none';
+    console.log(`list buttons and sign-in page: ${ok ? 'buttons apart, no scrollbar' : JSON.stringify(found)}`);
+    if (!ok) failures += 1;
     await context.close();
 }
 

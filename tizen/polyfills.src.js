@@ -129,16 +129,25 @@ function network(url, options, entry) {
 // that decide which titles the bar shows are kept on the TV: the next start
 // uses them at once and asks the server again once the home screen has
 // settled, for the start after that.
-var CACHE_PREFIX = 'mediaBarCache:';
+var CACHE_PREFIX = 'mediaBarCache2:';
+// Up to build 11 answers could be stored without a user (see cacheKey).
+var OLD_CACHE_PREFIX = 'mediaBarCache:';
 var CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 var REFRESH_DELAY_MS = 30000;
 var servedFromCache = {};
 
+function barUser() {
+    try { return window.slideshowPure.STATE.jellyfinData.userId || null; } catch (error) { return null; }
+}
+
 function cacheKey(url, options) {
     if (options && options.method && String(options.method).toUpperCase() !== 'GET') return null;
     if (!/\/Items\?|\/web\/avatars\/list\.txt/.test(String(url))) return null;
-    var user = '';
-    try { user = window.ApiClient.getCurrentUserId() || ''; } catch (error) { /* not signed in yet */ }
+    // The user this request is made for. Not ApiClient's: the bar often starts
+    // on the stored credentials before ApiClient has a user, and answers stored
+    // without one were shown to whoever started the app next.
+    var user = barUser();
+    if (!user) return null;
     return CACHE_PREFIX + user + ':' + url;
 }
 
@@ -150,12 +159,14 @@ function readCache(key) {
     return null;
 }
 
-function clearCache() {
+function clearCache(prefix) {
     for (var i = localStorage.length - 1; i >= 0; i--) {
         var name = localStorage.key(i);
-        if (name && name.indexOf(CACHE_PREFIX) === 0) localStorage.removeItem(name);
+        if (name && name.indexOf(prefix) === 0) localStorage.removeItem(name);
     }
 }
+
+try { clearCache(OLD_CACHE_PREFIX); } catch (error) { /* no storage */ }
 
 function writeCache(key, response) {
     var isList = /list\.txt/.test(key);
@@ -173,12 +184,18 @@ function writeCache(key, response) {
             localStorage.setItem(key, value);
         } catch (error) {
             // storage full: drop the bar's older answers and try once more
-            try { clearCache(); localStorage.setItem(key, value); } catch (again) { /* go without */ }
+            try { clearCache(CACHE_PREFIX); localStorage.setItem(key, value); } catch (again) { /* go without */ }
         }
     }).then(null, function () { /* body unreadable: go without */ });
 }
 
+// tizen-config.js calls this when the signed-in user changes: titles still on
+// their way were asked for by the previous user and must not reach the bar.
+var generation = 0;
+window.mediaBarDropRequests = function () { generation += 1; };
+
 window.mediaBarFetch = function (url, options) {
+    var startedIn = generation;
     var key = cacheKey(url, options);
     // Only the first request of a start is answered from storage. Retries and
     // later visits to the home screen get fresh titles from the server.
@@ -205,6 +222,7 @@ window.mediaBarFetch = function (url, options) {
             servedFromCache[key] = true;
             writeCache(key, response);
         }
+        if (startedIn !== generation) throw new Error('Request of the previous user dropped');
         return response;
     });
 };

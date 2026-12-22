@@ -122,3 +122,18 @@ html.layout-tv #slides-container.mb-offscreen .spec-progress {
 html.layout-tv .headerTabs .emby-tab-button::before {
   padding-right: 0.5ch;
 }
+
+/* jellyfin-web puts no space between the buttons above a list (sort, filter,
+   more), which shows once the theme gives them a fill. */
+html.layout-tv .itemsViewSettingsContainer > .button-flat,
+html.layout-tv .itemsViewSettingsContainer > .paper-icon-button-light {
+  margin: 0.25rem 0.6rem 0.25rem 0 !important;
+}
+
+/* A remote has no use for a scrollbar. The theme makes the sign-in page a
+   scroll box of its own; it still scrolls along with the focus. */
+html.layout-tv::-webkit-scrollbar,
+html.layout-tv body::-webkit-scrollbar,
+html.layout-tv #loginPage::-webkit-scrollbar {
+  display: none !important;
+}

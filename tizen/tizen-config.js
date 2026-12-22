@@ -55,6 +55,8 @@
         if (state.hasInitialized || state.isBootstrapping || typeof bar.bootstrap !== 'function') return;
         try {
             if (apiClient && apiClient.isLoggedIn() && apiClient.accessToken() && apiClient.getCurrentUserId()) {
+                // a start that a change of user cut short may have left slides
+                if (document.getElementById('slides-container')) bar.reset();
                 bar.bootstrap();
             }
         } catch (error) {
@@ -147,6 +149,7 @@
         var shownFor = bar.STATE.jellyfinData && bar.STATE.jellyfinData.userId;
         if (!shownFor || shownFor === user) return;
         console.log('Media Bar: ' + (user ? 'user changed' : 'signed out') + ', starting again');
+        if (window.mediaBarDropRequests) window.mediaBarDropRequests();
         bar.reset();
         reloads = 0;
     }
