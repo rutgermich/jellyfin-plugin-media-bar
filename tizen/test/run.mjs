@@ -748,6 +748,46 @@ for (const layout of ['plate', 'marquee', 'classic']) {
     if (!ok) failures += 1;
 }
 
+// Focus looks the same everywhere, white with black, against a theme that
+// uses grey with !important; and the open tab has no fill of its own.
+{
+    const context = await browser.newContext({ viewport: { width: TV.width, height: TV.height } });
+    const tab = await context.newPage();
+    await tab.goto(`${base}/tv/?ss_layout=marquee#/home.html`);
+    await tab.waitForSelector('#slides-container .slide.active .button-container', { timeout: 20000 });
+    await tab.evaluate(() => {
+        const theme = document.createElement('style');
+        theme.textContent = '.raised,.button-flat{background-color:#e50914!important;color:#fff!important}' +
+            '.emby-button.show-focus:focus,.emby-tabs .emby-button.show-focus:focus,.paper-icon-button-light.show-focus:focus{background-color:rgb(110,110,110)!important;color:#fff!important}' +
+            '.headerTabs.sectionTabs .emby-tab-button-active{color:#000;background-color:rgb(209,213,219)}';
+        document.body.appendChild(theme);
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
+        box.innerHTML = '<div class="headerTabs sectionTabs"><div class="emby-tabs"><button id="f-tab" class="emby-tab-button emby-button show-focus emby-tab-button-active">a</button></div></div>' +
+            '<button id="f-icon" class="paper-icon-button-light show-focus">b</button><button id="f-raised" class="raised emby-button show-focus">c</button>' +
+            '<button id="f-item" class="listItem emby-button show-focus">d</button>';
+        document.body.appendChild(box);
+    });
+    const colours = await tab.evaluate(() => {
+        const look = element => { const style = getComputedStyle(element); return `${style.backgroundColor} ${style.color}`; };
+        const slide = document.querySelector('#slides-container .slide.active');
+        const found = { openTab: getComputedStyle(document.getElementById('f-tab')).backgroundColor };
+        const targets = ['f-tab', 'f-icon', 'f-raised', 'f-item'].map(id => document.getElementById(id))
+            .concat(['play-button', 'detail-button', 'favorite-button'].map(name => slide.querySelector('.' + name)));
+        found.focused = targets.map(element => {
+            element.style.transition = 'none';
+            element.focus();
+            return look(element);
+        });
+        return found;
+    });
+    const wrong = colours.focused.filter(look => look !== 'rgb(255, 255, 255) rgb(0, 0, 0)');
+    const ok = colours.openTab === 'rgba(0, 0, 0, 0)' && colours.focused.length === 7 && !wrong.length;
+    console.log(`focus look: ${ok ? 'white with black on tabs, buttons, menu items and the bar' : JSON.stringify(colours)}`);
+    if (!ok) failures += 1;
+    await context.close();
+}
+
 // The second start must show the stored titles without waiting for the
 // server, and ask the server again afterwards.
 {

@@ -94,6 +94,9 @@ Samsung certificate for that TV; tools such as Apps2Samsung take care of that.
   package has a 0.6 MB version with the look the theme uses (see
   `fonts/README.md`). The only visible difference is a slightly thinner
   "watched" check on the tiles.
+- **One clear focus.** Whatever the remote is on is white with black text, or
+  has a white ring if it is a picture; the open tab only has a red line. Red
+  is kept for Play and Sign in. See `tv-focus.css`.
 - **Icons stay blank until their font is there.** The theme lets the browser
   draw icons in a system font meanwhile, which shows Chinese characters on a
   Samsung TV. `fonts/icons.css` and `tv-tuning.js` prevent that.

@@ -1,0 +1,122 @@
+/* One look for "you are here" in the whole TV app, appended after
+   tv-overrides.css and written by hand for Chromium 63.
+
+   The theme (NeutralFin) marks focus with rgb(110, 110, 110), next to buttons
+   that are rgb(60..90), and paints the open tab almost white, so the tab you
+   are not on stood out more than the button you are on. Here, as on Netflix:
+     focus     solid white with black text, or a white ring around a picture
+     open tab  white text with a red line, no fill
+     play      red, until it has focus; the only red button, with Sign in
+     others    dark grey (the theme made every button red)
+   White fill means focus and nothing else.
+
+   .layout-tv is repeated to outweigh the theme's !important rules. */
+
+html.layout-tv.layout-tv .raised:not(.button-submit):not(.btnPlay),
+html.layout-tv.layout-tv .button-flat:not(.button-submit):not(.btnPlay) {
+  background: rgba(255, 255, 255, 0.16) !important;
+}
+html.layout-tv.layout-tv .button-submit {
+  background: #e50914 !important;
+  border-color: #e50914 !important;
+}
+
+html.layout-tv.layout-tv.layout-tv .emby-button:not(.card):not(.overview-expand):focus,
+html.layout-tv.layout-tv.layout-tv .paper-icon-button-light:focus,
+html.layout-tv.layout-tv.layout-tv .raised:focus,
+html.layout-tv.layout-tv.layout-tv .button-flat:focus,
+html.layout-tv.layout-tv.layout-tv .button-link:focus,
+html.layout-tv.layout-tv.layout-tv .fab:focus,
+html.layout-tv.layout-tv.layout-tv .detailButton:focus,
+html.layout-tv.layout-tv.layout-tv .listItem:focus,
+html.layout-tv.layout-tv.layout-tv .navMenuOption:focus,
+html.layout-tv.layout-tv.layout-tv .alphaPickerButton:focus,
+html.layout-tv.layout-tv.layout-tv .MuiButtonBase-root:focus {
+  background: #fff !important;
+  border-color: #fff !important;
+  color: #000 !important;
+  outline: 0 !important;
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+html.layout-tv.layout-tv.layout-tv .emby-button:not(.card):not(.overview-expand):focus *,
+html.layout-tv.layout-tv.layout-tv .paper-icon-button-light:focus *,
+html.layout-tv.layout-tv.layout-tv .listItem:focus *,
+html.layout-tv.layout-tv.layout-tv .navMenuOption:focus * {
+  color: inherit !important;
+}
+
+/* The user button is filled by the user's picture: ring instead of fill. */
+html.layout-tv.layout-tv.layout-tv .headerUserButton:focus {
+  box-shadow: 0 0 0 0.2rem #fff !important;
+}
+
+/* "Read more" is an arrow drawn after hidden text. */
+html.layout-tv.layout-tv.layout-tv .overview-expand:focus {
+  background: transparent !important;
+}
+html.layout-tv.layout-tv.layout-tv .overview-expand:focus::after {
+  background: #fff !important;
+  color: #000 !important;
+}
+
+/* Tabs */
+html.layout-tv.layout-tv .headerTabs .emby-tab-button {
+  position: relative;
+  background: transparent !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+html.layout-tv.layout-tv .headerTabs .emby-tab-button-active {
+  color: #fff !important;
+  font-weight: 700 !important;
+}
+html.layout-tv.layout-tv .headerTabs .emby-tab-button-active::after {
+  content: '';
+  position: absolute;
+  left: 1.25em;
+  right: 1.25em;
+  bottom: 0;
+  height: 0.15rem;
+  border-radius: 0.1rem;
+  background: #e50914;
+}
+html.layout-tv.layout-tv .headerTabs .emby-tab-button-active:focus::after {
+  display: none;
+}
+
+/* Pictures: films, libraries, people, users */
+html.layout-tv.layout-tv.layout-tv .card:focus .cardScalable {
+  border-color: #fff !important;
+  box-shadow: 0 0 0 0.12rem #fff !important;
+}
+html.layout-tv.layout-tv .card:focus .cardText {
+  color: #fff !important;
+}
+
+/* Fields */
+html.layout-tv.layout-tv.layout-tv .emby-input:focus,
+html.layout-tv.layout-tv.layout-tv .emby-textarea:focus,
+html.layout-tv.layout-tv.layout-tv .emby-select-withcolor:focus {
+  border-color: #fff !important;
+  outline: 0.1rem solid #fff !important;
+}
+html.layout-tv.layout-tv.layout-tv .emby-checkbox:focus + span + .checkboxOutline {
+  border-color: #fff !important;
+  outline: 0.15rem solid #fff !important;
+  outline-offset: 0.1rem;
+}
+
+/* The media bar */
+html.layout-tv #slides-container .play-button:focus,
+html.layout-tv #slides-container .detail-button:focus,
+html.layout-tv #slides-container .favorite-button:focus {
+  background: #fff !important;
+  border-color: #fff !important;
+  color: #000 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+html.layout-tv #slides-container .favorite-button.favorited:focus {
+  color: #e50914 !important;
+}

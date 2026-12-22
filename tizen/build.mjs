@@ -41,7 +41,8 @@ export async function buildAssets() {
     const styles = fs.readFileSync(path.join(repoRoot, 'slideshowpure.css'), 'utf8');
     const { css, report } = await lowerCss(styles, { targets: CSS_TARGET });
     // TV-only rules, kept apart so the test can compare `css` with the original
-    const tvCss = fs.readFileSync(path.join(here, 'tv-overrides.css'), 'utf8');
+    const tvCss = ['tv-overrides.css', 'tv-focus.css']
+        .map(name => fs.readFileSync(path.join(here, name), 'utf8')).join('\n');
 
     const config = fs.readFileSync(path.join(here, 'tizen-config.js'), 'utf8');
     acorn.parse(config, { ecmaVersion: 5, sourceType: 'script' });
